@@ -1,0 +1,24 @@
+[package]
+name = "tvec"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1.0"
+byteorder = "1.5"
+flate2 = "1.0"
+hound = "3.5"
+image = "0.25"
+parley = "0.2"
+pollster = "0.4"
+postcard = { version = "1.1", features = ["alloc"] }
+rfd = "0.15"
+roxmltree = "0.20"
+serde = { version = "1.0", features = ["derive"] }
+sevenz-rust = "0.6"
+rodio = { version = "0.19", features = ["symphonia-all"] }
+winit = "0.30"
+vello = "0.3"
+zip = "2.2"
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

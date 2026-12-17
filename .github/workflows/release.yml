@@ -1,0 +1,28 @@
+name: Build Release Binaries
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Windows .exe
+        run: cargo build --release
+      - name: Package Windows binary
+        shell: pwsh
+        run: Copy-Item target/release/tvec.exe TRAG-Vector-Windows-x86_64.exe
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: TRAG-Vector-Windows-x86_64.exe

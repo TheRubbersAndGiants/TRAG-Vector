@@ -1,0 +1,7 @@
+/target/
+*.tvec
+*.fla
+*.dmg
+*.zip
+.DS_Store
+TRAG Vector.app/
