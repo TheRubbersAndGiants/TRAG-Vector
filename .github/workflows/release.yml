@@ -1,7 +1,6 @@
 name: Build Release Binaries
 
 on:
-  workflow_dispatch:
   push:
     tags:
       - "v*"
@@ -10,19 +9,73 @@ permissions:
   contents: write
 
 jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dmgbuild
+        run: pip3 install --user dmgbuild
+      - name: Build macOS release binary
+        run: cargo build --release
+      - name: Bundle TRAG Vector.app & styled DMG
+        run: |
+          mkdir -p "TRAG Vector.app/Contents/MacOS" "TRAG Vector.app/Contents/Resources"
+          cp target/release/tvec "TRAG Vector.app/Contents/MacOS/tvec"
+          if [ -f icon/Main.png ]; then
+            mkdir -p AppIcon.iconset
+            for px in 16 32 64 128 256 512; do
+              sips -z $px $px icon/Main.png --out AppIcon.iconset/icon_${px}x${px}.png >/dev/null
+            done
+            cp AppIcon.iconset/icon_32x32.png AppIcon.iconset/icon_16x16@2x.png
+            cp AppIcon.iconset/icon_64x64.png AppIcon.iconset/icon_32x32@2x.png
+            cp AppIcon.iconset/icon_256x256.png AppIcon.iconset/icon_128x128@2x.png
+            cp AppIcon.iconset/icon_512x512.png AppIcon.iconset/icon_256x256@2x.png
+            sips -z 1024 1024 icon/Main.png --out AppIcon.iconset/icon_512x512@2x.png >/dev/null
+            iconutil -c icns AppIcon.iconset -o "TRAG Vector.app/Contents/Resources/AppIcon.icns"
+          fi
+          cat > "TRAG Vector.app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>TRAG Vector</string>
+            <key>CFBundleDisplayName</key><string>TRAG Vector</string>
+            <key>CFBundleIdentifier</key><string>com.trag.vector</string>
+            <key>CFBundleVersion</key><string>1.0.0</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
+            <key>CFBundleExecutable</key><string>tvec</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          EOF
+          d=$(mktemp -d -t dmg_bg)
+          swift -e 'import AppKit; let w=640.0,h=400.0; let img=NSImage(size:NSSize(width:w,height:h)); img.lockFocus(); NSColor(red:0x26/255.0,green:0x06/255.0,blue:0x00/255.0,alpha:1).setFill(); NSRect(x:0,y:0,width:w,height:h).fill(); func pill(_ cx:CGFloat,_ y:CGFloat,_ pw:CGFloat){NSColor.white.withAlphaComponent(0.92).setFill(); NSBezierPath(roundedRect:NSRect(x:cx-pw/2,y:y,width:pw,height:24),xRadius:12,yRadius:12).fill()}; pill(175,103,142); pill(465,103,116); func draw(_ s:String,_ sz:CGFloat,_ y:CGFloat,_ a:CGFloat=1){let p=NSMutableParagraphStyle();p.alignment = .center;let attrs:[NSAttributedString.Key:Any]=[.font:NSFont.systemFont(ofSize:sz,weight:.semibold),.foregroundColor:NSColor.white.withAlphaComponent(a),.paragraphStyle:p];(s as NSString).draw(in:NSRect(x:0,y:y,width:w,height:sz*1.4),withAttributes:attrs)}; draw("TRAG Vector",34,315); draw("➜",68,162); draw("Drag to Applications",18,46,0.85); img.unlockFocus(); if let t=img.tiffRepresentation,let r=NSBitmapImageRep(data:t),let p=r.representation(using:.png,properties:[:]){try? p.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}' "$d/bg.png"
+          printf "files=['TRAG Vector.app']
+symlinks={'Applications':'/Applications'}
+icon='TRAG Vector.app/Contents/Resources/AppIcon.icns'
+background='%s/bg.png'
+window_rect=((200,120),(640,400))
+icon_size=144
+icon_locations={'TRAG Vector.app':(175,195),'Applications':(465,195)}
+" "$d" > "$d/settings.py"
+          $(python3 -m site --user-base)/bin/dmgbuild -s "$d/settings.py" "TRAG Vector" TRAG-Vector-macOS.dmg
+          rm -rf "$d"
+      - name: Upload macOS DMG
+        uses: softprops/action-gh-release@v2
+        with:
+          files: TRAG-Vector-macOS.dmg
+
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - name: Build Windows .exe
         run: cargo build --release
       - name: Package Windows binary
         shell: pwsh
         run: Copy-Item target/release/tvec.exe TRAG-Vector-Windows-x86_64.exe
-      - name: Upload to GitHub Release
+      - name: Upload Windows EXE
         uses: softprops/action-gh-release@v2
         with:
           files: TRAG-Vector-Windows-x86_64.exe
